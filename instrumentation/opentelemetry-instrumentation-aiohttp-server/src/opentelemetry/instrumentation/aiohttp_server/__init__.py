@@ -530,6 +530,7 @@ class AioHttpServerInstrumentor(BaseInstrumentor):
         )
 
         tracer_provider = kwargs.get("tracer_provider", None)
+        meter_provider = kwargs.get("meter_provider", None)
         # update global values at instrument time so we can test them
         global _excluded_urls  # pylint: disable=global-statement
         _excluded_urls = get_excluded_urls("AIOHTTP_SERVER")
@@ -554,6 +555,7 @@ class AioHttpServerInstrumentor(BaseInstrumentor):
             meter_old = metrics.get_meter(
                 __name__,
                 __version__,
+                meter_provider=meter_provider,
                 schema_url=_get_schema_url(_StabilityMode.DEFAULT),
             )
             duration_histogram_old = meter_old.create_histogram(
@@ -566,6 +568,7 @@ class AioHttpServerInstrumentor(BaseInstrumentor):
             meter_new = metrics.get_meter(
                 __name__,
                 __version__,
+                meter_provider=meter_provider,
                 schema_url=_get_schema_url(_StabilityMode.HTTP),
             )
             duration_histogram_new = meter_new.create_histogram(

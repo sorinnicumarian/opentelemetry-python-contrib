@@ -824,6 +824,39 @@ async def test_semantic_conventions_metrics_both(test_base: TestBase, meter, aio
 
 
 @pytest.mark.asyncio
+async def test_non_global_meter_provider(test_base: TestBase, aiohttp_server, monkeypatch):
+    monkeypatch.setenv(OTEL_SEMCONV_STABILITY_OPT_IN, _StabilityMode.HTTP_DUP.value)
+
+    meter_provider, memory_reader = TestBase.create_meter_provider()
+    AioHttpServerInstrumentor().instrument(meter_provider=meter_provider)
+    app = aiohttp.web.Application()
+    app.router.add_get("/test-path", default_handler)
+    server = await aiohttp_server(app)
+    client_session = aiohttp.ClientSession()
+    try:
+        url = f"http://{server.host}:{server.port}/test-path"
+        async with client_session.get(url) as response:  # pylint: disable=not-async-context-manager
+            assert response.status == 200
+
+        metric_names = {
+            metric.name
+            for resource_metrics in memory_reader.get_metrics_data().resource_metrics
+            for scope_metrics in resource_metrics.scope_metrics
+            if scope_metrics.scope.name == SCOPE
+            for metric in scope_metrics.metrics
+        }
+        assert metric_names == {
+            "http.server.active_requests",
+            "http.server.duration",
+            "http.server.request.duration",
+        }
+        assert len(test_base.get_sorted_metrics(SCOPE)) == 0
+    finally:
+        await client_session.close()
+        AioHttpServerInstrumentor().uninstrument()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "exception_class,expected_status",
     [
