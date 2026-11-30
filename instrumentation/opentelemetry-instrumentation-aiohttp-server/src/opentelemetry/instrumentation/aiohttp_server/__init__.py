@@ -418,7 +418,15 @@ getter = AiohttpGetter()
 def create_aiohttp_middleware(
     tracer_provider: trace.TracerProvider | None = None,
 ):
-    _tracer = tracer_provider.get_tracer(__name__, __version__) if tracer_provider else tracer
+    _tracer = (
+        tracer_provider.get_tracer(
+            __name__,
+            __version__,
+            schema_url=_get_schema_url(_sem_conv_opt_in_mode),
+        )
+        if tracer_provider
+        else tracer
+    )
 
     @web.middleware
     async def _middleware(request, handler):

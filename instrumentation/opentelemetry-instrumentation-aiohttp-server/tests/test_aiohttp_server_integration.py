@@ -431,6 +431,39 @@ async def test_non_global_tracer_provider(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "sem_conv_mode,expected_schema_url",
+    [
+        (_StabilityMode.DEFAULT, "https://opentelemetry.io/schemas/1.11.0"),
+        (_StabilityMode.HTTP, "https://opentelemetry.io/schemas/1.21.0"),
+        (_StabilityMode.HTTP_DUP, "https://opentelemetry.io/schemas/1.21.0"),
+    ],
+)
+async def test_non_global_tracer_provider_schema_url(
+    test_base: TestBase, aiohttp_server, monkeypatch, sem_conv_mode, expected_schema_url
+):
+    monkeypatch.setenv(OTEL_SEMCONV_STABILITY_OPT_IN, sem_conv_mode.value)
+
+    tracer_provider, memory_exporter = TestBase.create_tracer_provider()
+    AioHttpServerInstrumentor().instrument(tracer_provider=tracer_provider)
+    app = aiohttp.web.Application()
+    app.router.add_get("/test-path", default_handler)
+    server = await aiohttp_server(app)
+    client_session = aiohttp.ClientSession()
+    try:
+        url = f"http://{server.host}:{server.port}/test-path"
+        async with client_session.get(url) as response:  # pylint: disable=not-async-context-manager
+            assert response.status == 200
+
+        spans = memory_exporter.get_finished_spans()
+        assert len(spans) == 1
+        assert spans[0].instrumentation_scope.schema_url == expected_schema_url
+    finally:
+        await client_session.close()
+        AioHttpServerInstrumentor().uninstrument()
+
+
+@pytest.mark.asyncio
 async def test_custom_request_headers(test_base: TestBase, aiohttp_server, monkeypatch):
     # pylint: disable=too-many-locals
     monkeypatch.setenv(
